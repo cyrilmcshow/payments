@@ -1,0 +1,6 @@
+Alembic migrations live here.
+
+Use:
+  - `uv run alembic revision --autogenerate -m "..."` (after you add models)
+  - `uv run alembic upgrade head`
+

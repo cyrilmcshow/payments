@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16
+    env_file:
+      - .env.docker
+    ports:
+      - "${POSTGRES_PUBLIC_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-payments}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    env_file:
+      - .env.docker
+    ports:
+      - "${RABBIT_PUBLIC_PORT:-5672}:5672"
+      - "${RABBIT_MANAGEMENT_PUBLIC_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  
+  migrate:
+    build: .
+    command: ["uv", "run", "alembic", "-c", "alembic.ini", "upgrade", "head"]
+    env_file:
+      - .env.docker
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: .
+    command: ["uv", "run", "python", "-m", "app"]
+    env_file:
+      - .env.docker
+    restart: unless-stopped
+    ports:
+      - "${API_PUBLIC_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build: .
+    command: ["uv", "run", "python", "-m", "app.worker"]
+    env_file:
+      - .env.docker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
